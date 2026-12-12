@@ -1823,9 +1823,11 @@ export namespace NBTSchemas {
                                     { type: "byte", value: 1 },
                                 ],
                             },
+                            // FIXME (Important): Add the rest of the missing experimental toggles, fix their names, fix their order, add titles, and add their version ranges. See https://minecraft.wiki/w/Experiments
+                            // custom_projectiles, voxel_shapes, creator_world_clocks, poi, nether_spawning_balance, offhand_parity, villager_trades_rebalance, deferred_technical_preview
                             gametest: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the beta APIs experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Beta APIs experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1834,7 +1836,8 @@ export namespace NBTSchemas {
                             },
                             camera_aim_assist: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the camera aim assist experimental toggle is enabled.",
+                                markdownDescription:
+                                    "1 or 0 (true/false) - true if the Aim Assist experimental toggle is enabled.\n\nThis is used for Minecraft versions from Bedrock Edition Preview v1.21.50.25 (inclusive) to Bedrock Edition Preview v1.21.70.23 (exclusive).",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1843,7 +1846,7 @@ export namespace NBTSchemas {
                             },
                             data_driven_biomes: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the data driven biomes experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Creation of Custom Biomes experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1870,7 +1873,7 @@ export namespace NBTSchemas {
                             },
                             experimental_creator_cameras: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the experimental creator cameras experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Experimental Creator Cameras experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1888,7 +1891,8 @@ export namespace NBTSchemas {
                             },
                             jigsaw_structures: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the jigsaw structures experimental toggle is enabled.",
+                                markdownDescription:
+                                    "1 or 0 (true/false) - true if the Data-Driven Jigsaw Structures experimental toggle is enabled.\n\nThis is used for Minecraft versions from Bedrock Edition Preview v1.21.50.26 (inclusive) to Bedrock Edition Preview v1.21.80.27 (exclusive) and from Bedrock Edition Preview v1.21.80.28 (inclusive) to Bedrock Edition Preview v1.21.120.23 (exclusive).",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1897,7 +1901,7 @@ export namespace NBTSchemas {
                             },
                             locator_bar: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the locator bar experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Locator Bar experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1915,7 +1919,7 @@ export namespace NBTSchemas {
                             },
                             upcoming_creator_features: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the upcoming creator features experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Upcoming Creator Features experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1933,7 +1937,7 @@ export namespace NBTSchemas {
                             },
                             y_2025_drop_1: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the y_2025_drop_1 experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Drop 1 2025 (Spring to Life) experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1942,7 +1946,7 @@ export namespace NBTSchemas {
                             },
                             y_2025_drop_2: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the y_2025_drop_2 experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Drop 2 2025 (Chase the Skies) experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1951,7 +1955,7 @@ export namespace NBTSchemas {
                             },
                             y_2025_drop_3: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the y_2025_drop_3 experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Drop 3 2025 (The Copper Age) experimental toggle is enabled.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -1960,7 +1964,53 @@ export namespace NBTSchemas {
                             },
                             y_2026_drop_1: {
                                 type: "byte",
-                                markdownDescription: "1 or 0 (true/false) - true if the y_2026_drop_1 experimental toggle is enabled.",
+                                markdownDescription: "1 or 0 (true/false) - true if the Drop 1 of 2026 (Tiny Takeover) experimental toggle is enabled.",
+                                markdownEnumDescriptions: ["false", "true"],
+                                enum: [
+                                    { type: "byte", value: 0 },
+                                    { type: "byte", value: 1 },
+                                ],
+                            },
+                            furnace_recipe_book: {
+                                type: "byte",
+                                markdownDescription: "1 or 0 (true/false) - true if the Furnace Recipe Book (Tiny Takeover) experimental toggle is enabled.",
+                                markdownEnumDescriptions: ["false", "true"],
+                                enum: [
+                                    { type: "byte", value: 0 },
+                                    { type: "byte", value: 1 },
+                                ],
+                            },
+                            y_2026_drop_2: {
+                                type: "byte",
+                                markdownDescription: "1 or 0 (true/false) - true if the Drop 2 of 2026 experimental toggle is enabled.",
+                                markdownEnumDescriptions: ["false", "true"],
+                                enum: [
+                                    { type: "byte", value: 0 },
+                                    { type: "byte", value: 1 },
+                                ],
+                            },
+                            y_2026_drop_3: {
+                                type: "byte",
+                                markdownDescription: "1 or 0 (true/false) - true if the Drop 3 of 2026 experimental toggle is enabled.",
+                                markdownEnumDescriptions: ["false", "true"],
+                                enum: [
+                                    { type: "byte", value: 0 },
+                                    { type: "byte", value: 1 },
+                                ],
+                            },
+                            y_2026_drop_4: {
+                                type: "byte",
+                                markdownDescription: "1 or 0 (true/false) - true if the Drop 4 of 2026 experimental toggle is enabled.",
+                                markdownEnumDescriptions: ["false", "true"],
+                                enum: [
+                                    { type: "byte", value: 0 },
+                                    { type: "byte", value: 1 },
+                                ],
+                            },
+                            compact_block_storage: {
+                                type: "byte",
+                                markdownDescription:
+                                    "1 or 0 (true/false) - true if the Compact Block Storage experimental toggle is enabled.\n\nThis is used for Minecraft versions from Bedrock Edition Preview v1.27.0.22 (inclusive) to <not yet removed>.",
                                 markdownEnumDescriptions: ["false", "true"],
                                 enum: [
                                     { type: "byte", value: 0 },
@@ -15803,6 +15853,9 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                     {
                         $ref: "SubChunkPrefix_v8",
                     },
+                    {
+                        $ref: "SubChunkPrefix_v10",
+                    },
                 ],
                 $fragment: false,
             },
@@ -16011,6 +16064,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                 },
             },
             // NOTE: Verified.
+            // FIXME: v8 and v9 should be separated, so subChunkPrefix is not allowed in v8 and is required in v9.
             SubChunkPrefix_v8: {
                 id: "SubChunkPrefix_v8",
                 title: "The SubChunkPrefix schema for versions 8 and 9.",
@@ -16067,13 +16121,14 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
             // NOTE: Verified.
             SubChunkPrefixLayer: {
                 id: "SubChunkPrefixLayer",
-                title: "The SubChunkPrefixLayer schema.",
+                title: "The SubChunkPrefixLayer schema for SubChunkPrefix versions 1, 8, and 9.",
                 markdownDescription: "A custom schema for the NBT structure used by the custom parser and serializer for the SubChunkPrefix content type.",
                 type: "compound",
                 required: ["palette", "block_indices"],
                 properties: {
                     palette: {
                         type: "compound",
+                        // IDEA: Add propertyNames validation here.
                         additionalProperties: { $ref: "Block" },
                     },
                     block_indices: {
@@ -16086,6 +16141,128 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                     },
                 },
                 $fragment: true,
+            },
+            // NOTE: Verified.
+            SubChunkPrefix_v10: {
+                id: "SubChunkPrefix_v10",
+                title: "The SubChunkPrefix schema for version 10.",
+                markdownDescription: "A custom schema for the NBT structure used by the custom parser and serializer for the SubChunkPrefix content type.",
+                type: "compound",
+                required: ["version", "layerCount", "layers", "subChunkIndex"],
+                properties: {
+                    version: {
+                        type: "byte",
+                        enum: [
+                            {
+                                type: "byte",
+                                value: 0x0a,
+                            },
+                        ],
+                        markdownEnumDescriptions: [
+                            /* "v1.18.0.20 Format & v1.16.230.50 (+Caves & Cliffs Experimental Toggle) Format" */ // TEMP (Important): Add the non-experimental format version here too once it is no longer experimental.
+                            "v1.27.0.22 (+Compact Block Storage Experimental Toggle) Format",
+                        ],
+                    },
+                    layerCount: {
+                        type: "byte",
+                    },
+                    layers: {
+                        type: "list",
+                        minItems: 0,
+                        items: [
+                            {
+                                tupleItemLabelTS: "blockLayer",
+                                title: "Block Layer",
+                                markdownDescription: "The block layer.",
+                                $ref: "SubChunkPrefixLayer_v10",
+                            },
+                            {
+                                tupleItemLabelTS: "snowlogLayer",
+                                title: "Snowlog Layer",
+                                markdownDescription: "The snowlog layer.",
+                                $ref: "SubChunkPrefixLayer_v10",
+                            },
+                        ],
+                        additionalItems: {
+                            tupleItemLabelTS: "additionalLayers",
+                            title: "Additional Layer",
+                            markdownDescription: "An additional layer.",
+                            $ref: "SubChunkPrefixLayer_v10",
+                        },
+                    },
+                    subChunkIndex: {
+                        type: "byte",
+                    },
+                },
+            },
+            // NOTE: Verified.
+            SubChunkPrefixLayer_v10: {
+                id: "SubChunkPrefixLayer_v10",
+                title: "The SubChunkPrefixLayer schema for SubChunkPrefix version 10.",
+                markdownDescription: "A custom schema for the NBT structure used by the custom parser and serializer for the SubChunkPrefix content type.",
+                type: "compound",
+                required: ["palette_indices", "block_indices"],
+                properties: {
+                    palette_indices: {
+                        title: "Palette Indices",
+                        markdownDescription: "A map of the indices in block_indices to the indices in the global NBT registry.",
+                        type: "compound",
+                        additionalProperties: {
+                            title: "Palette Index",
+                            markdownDescription: "The index in the global NBT registry that holds the block state data for this palette index.",
+                            type: "int",
+                        },
+                    },
+                    block_indices: {
+                        type: "list",
+                        minItems: 4096,
+                        maxItems: 4096,
+                        items: {
+                            type: "int",
+                        },
+                    },
+                },
+                $fragment: true,
+            },
+            NBTRegistry: {
+                id: "NBTRegistry",
+                title: "The NBTRegistry schema.",
+                markdownDescription: "A custom schema for the NBT structure used by the custom parser and serializer for the NBTRegistry content type.",
+                type: "compound",
+                required: ["version", "pageSize", "palette"],
+                properties: {
+                    version: {
+                        type: "int",
+                        enum: [
+                            {
+                                type: "int",
+                                value: 0x00000002,
+                            },
+                        ],
+                        markdownEnumDescriptions: [
+                            /* "v1.18.0.20 Format & v1.16.230.50 (+Caves & Cliffs Experimental Toggle) Format" */ // TEMP (Important): Add the non-experimental format version here too once it is no longer experimental.
+                            "v1.27.0.22 (+Compact Block Storage Experimental Toggle) Format",
+                        ],
+                    },
+                    pageSize: {
+                        title: "Page Size",
+                        markdownDescription:
+                            "The maximuim number of palette entries that can be stored per LevelDB entry, if this disagrees with the value in registry 0, this registry will be treated as corrupted and all indices that point to a value in this entry (based on registry 0's capacity) will be replaced with Unknown/update blocks.",
+                        type: "int",
+                        default: {
+                            type: "int",
+                            value: 512,
+                        },
+                    },
+                    palette: {
+                        title: "Palette",
+                        markdownDescription:
+                            "The palette data in this registry page. Note that indices in this palette are the relative indices for this page, so they start at 0, which means that these indices will not match those used by SubChunkPrefix v10, to get the corresponding SubChunkPrefix v10 palette index, you can do `pageIndex * pageSize + pageRelativePaletteIndex`. ex. if this is page 0 and the page size is 512 and you want the index for the value that is at index 27 in this compound, you do `0 * 512 + 27 = 27`. Or if this is page 23 and the page size is 512 and you want the index for the value that is at index 27 in this compound, you do `23 * 512 + 27 = 11803`.",
+                        type: "compound",
+                        // IDEA: Add propertyNames validation here.
+                        additionalProperties: { $ref: "Block" },
+                    },
+                },
             },
             //#endregion
         } as const satisfies Record<string, NBTSchema | NBTSchemaFragment> & Partial<Record<MCEntryContentType, NBTSchema>>,
@@ -22977,7 +23154,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         saved_with_toggled_experiments?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the beta APIs experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Beta APIs experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -22987,7 +23164,9 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         gametest?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the camera aim assist experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Aim Assist experimental toggle is enabled.
+                         *
+                         * This is used for Minecraft versions from Bedrock Edition Preview v1.21.50.25 (inclusive) to Bedrock Edition Preview v1.21.70.23 (exclusive).
                          *
                          * @enum 0 | 1
                          *
@@ -22997,7 +23176,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         camera_aim_assist?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the data driven biomes experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Creation of Custom Biomes experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23027,7 +23206,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         data_driven_vanilla_blocks_and_items?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the experimental creator cameras experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Experimental Creator Cameras experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23047,7 +23226,9 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         experimental_molang_features?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the jigsaw structures experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Data-Driven Jigsaw Structures experimental toggle is enabled.
+                         *
+                         * This is used for Minecraft versions from Bedrock Edition Preview v1.21.50.26 (inclusive) to Bedrock Edition Preview v1.21.80.27 (exclusive) and from Bedrock Edition Preview v1.21.80.28 (inclusive) to Bedrock Edition Preview v1.21.120.23 (exclusive).
                          *
                          * @enum 0 | 1
                          *
@@ -23057,7 +23238,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         jigsaw_structures?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the locator bar experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Locator Bar experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23077,7 +23258,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         next_major_update?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the upcoming creator features experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Upcoming Creator Features experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23097,7 +23278,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         vanilla_experiments?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the y_2025_drop_1 experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Drop 1 2025 (Spring to Life) experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23107,7 +23288,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         y_2025_drop_1?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the y_2025_drop_2 experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Drop 2 2025 (Chase the Skies) experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23117,7 +23298,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         y_2025_drop_2?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the y_2025_drop_3 experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Drop 3 2025 (The Copper Age) experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23127,7 +23308,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          */
                         y_2025_drop_3?: { type: "byte"; value: 0 | 1 };
                         /**
-                         * 1 or 0 (true/false) - true if the y_2026_drop_1 experimental toggle is enabled.
+                         * 1 or 0 (true/false) - true if the Drop 1 of 2026 (Tiny Takeover) experimental toggle is enabled.
                          *
                          * @enum 0 | 1
                          *
@@ -23136,6 +23317,58 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          * - `1`: true
                          */
                         y_2026_drop_1?: { type: "byte"; value: 0 | 1 };
+                        /**
+                         * 1 or 0 (true/false) - true if the Furnace Recipe Book (Tiny Takeover) experimental toggle is enabled.
+                         *
+                         * @enum 0 | 1
+                         *
+                         * @enumDescriptions
+                         * - `0`: false
+                         * - `1`: true
+                         */
+                        furnace_recipe_book?: { type: "byte"; value: 0 | 1 };
+                        /**
+                         * 1 or 0 (true/false) - true if the Drop 2 of 2026 experimental toggle is enabled.
+                         *
+                         * @enum 0 | 1
+                         *
+                         * @enumDescriptions
+                         * - `0`: false
+                         * - `1`: true
+                         */
+                        y_2026_drop_2?: { type: "byte"; value: 0 | 1 };
+                        /**
+                         * 1 or 0 (true/false) - true if the Drop 3 of 2026 experimental toggle is enabled.
+                         *
+                         * @enum 0 | 1
+                         *
+                         * @enumDescriptions
+                         * - `0`: false
+                         * - `1`: true
+                         */
+                        y_2026_drop_3?: { type: "byte"; value: 0 | 1 };
+                        /**
+                         * 1 or 0 (true/false) - true if the Drop 4 of 2026 experimental toggle is enabled.
+                         *
+                         * @enum 0 | 1
+                         *
+                         * @enumDescriptions
+                         * - `0`: false
+                         * - `1`: true
+                         */
+                        y_2026_drop_4?: { type: "byte"; value: 0 | 1 };
+                        /**
+                         * 1 or 0 (true/false) - true if the Compact Block Storage experimental toggle is enabled.
+                         *
+                         * This is used for Minecraft versions from Bedrock Edition Preview v1.27.0.22 (inclusive) to <not yet removed>.
+                         *
+                         * @enum 0 | 1
+                         *
+                         * @enumDescriptions
+                         * - `0`: false
+                         * - `1`: true
+                         */
+                        compact_block_storage?: { type: "byte"; value: 0 | 1 };
                     } & {
                         [key: string]: { type: "byte"; value: 0 | 1 };
                     };
@@ -38052,7 +38285,9 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
          *
          * @see {@link NBTSchemas.nbtSchemas.SubChunkPrefix}
          */
-        export type SubChunkPrefix = { type: "compound"; value: object } & ExclusifyUnion<SubChunkPrefix_v0 | SubChunkPrefix_v1 | SubChunkPrefix_v8>;
+        export type SubChunkPrefix = { type: "compound"; value: object } & ExclusifyUnion<
+            SubChunkPrefix_v0 | SubChunkPrefix_v1 | SubChunkPrefix_v8 | SubChunkPrefix_v10
+        >;
 
         /**
          * The SubChunkPrefix schema for versions 0, 2, 3, 4, 5, 6, and 7.
@@ -38287,7 +38522,7 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
         };
 
         /**
-         * The SubChunkPrefixLayer schema.
+         * The SubChunkPrefixLayer schema for SubChunkPrefix versions 1, 8, and 9.
          *
          * A custom schema for the NBT structure used by the custom parser and serializer for the SubChunkPrefix content type.
          *
@@ -38317,6 +38552,138 @@ pillager outpost or witch hut; for most structures, this is \`0\`.`,
                          * *No description.*
                          */
                         value: number[];
+                    };
+                };
+            };
+        };
+
+        /**
+         * The SubChunkPrefix schema for version 10.
+         *
+         * A custom schema for the NBT structure used by the custom parser and serializer for the SubChunkPrefix content type.
+         *
+         * @see {@link NBTSchemas.nbtSchemas.SubChunkPrefix_v10}
+         */
+        export type SubChunkPrefix_v10 = {
+            type: "compound";
+            value: {
+                /**
+                 * @enum 10
+                 *
+                 * @enumDescriptions
+                 * - `10`: v1.27.0.22 (+Compact Block Storage Experimental Toggle) Format
+                 */
+                version: { type: "byte"; value: 10 };
+                layerCount: { type: "byte"; value: number };
+                /**
+                 * @minItems 0
+                 */
+                layers: {
+                    type: "list";
+                    value: {
+                        type: "compound";
+                        /**
+                         * ##### List entry 1 description:
+                         *
+                         * Block Layer
+                         *
+                         * The block layer.
+                         *
+                         * ##### List entry 2 description:
+                         *
+                         * Snowlog Layer
+                         *
+                         * The snowlog layer.
+                         */
+                        value:
+                            | []
+                            | [blockLayer: SubChunkPrefixLayer_v10["value"]]
+                            | [
+                                  blockLayer: SubChunkPrefixLayer_v10["value"],
+                                  snowlogLayer: SubChunkPrefixLayer_v10["value"],
+                                  ...additionalLayers: SubChunkPrefixLayer_v10["value"][],
+                              ];
+                    };
+                };
+                subChunkIndex: { type: "byte"; value: number };
+            };
+        };
+
+        /**
+         * The SubChunkPrefixLayer schema for SubChunkPrefix version 10.
+         *
+         * A custom schema for the NBT structure used by the custom parser and serializer for the SubChunkPrefix content type.
+         *
+         * @see {@link NBTSchemas.nbtSchemas.SubChunkPrefixLayer_v10}
+         */
+        export type SubChunkPrefixLayer_v10 = {
+            type: "compound";
+            value: {
+                /**
+                 * Palette Indices
+                 *
+                 * A map of the indices in block_indices to the indices in the global NBT registry.
+                 */
+                palette_indices: {
+                    type: "compound";
+                    value: {
+                        [key: string]: { type: "int"; value: number };
+                    };
+                };
+                /**
+                 * @minItems 4096
+                 *
+                 * @maxItems 4096
+                 */
+                block_indices: {
+                    type: "list";
+                    value: {
+                        type: "int";
+                        /**
+                         * ##### List entries description:
+                         *
+                         * *No description.*
+                         */
+                        value: number[];
+                    };
+                };
+            };
+        };
+
+        /**
+         * The NBTRegistry schema.
+         *
+         * A custom schema for the NBT structure used by the custom parser and serializer for the NBTRegistry content type.
+         *
+         * @see {@link NBTSchemas.nbtSchemas.NBTRegistry}
+         */
+        export type NBTRegistry = {
+            type: "compound";
+            value: {
+                /**
+                 * @enum 2
+                 *
+                 * @enumDescriptions
+                 * - `2`: v1.27.0.22 (+Compact Block Storage Experimental Toggle) Format
+                 */
+                version: { type: "int"; value: 2 };
+                /**
+                 * Page Size
+                 *
+                 * The maximuim number of palette entries that can be stored per LevelDB entry, if this disagrees with the value in registry 0, this registry will be treated as corrupted and all indices that point to a value in this entry (based on registry 0's capacity) will be replaced with Unknown/update blocks.
+                 *
+                 * @default 512
+                 */
+                pageSize: { type: "int"; value: number };
+                /**
+                 * Palette
+                 *
+                 * The palette data in this registry page. Note that indices in this palette are the relative indices for this page, so they start at 0, which means that these indices will not match those used by SubChunkPrefix v10, to get the corresponding SubChunkPrefix v10 palette index, you can do `pageIndex * pageSize + pageRelativePaletteIndex`. ex. if this is page 0 and the page size is 512 and you want the index for the value that is at index 27 in this compound, you do `0 * 512 + 27 = 27`. Or if this is page 23 and the page size is 512 and you want the index for the value that is at index 27 in this compound, you do `23 * 512 + 27 = 11803`.
+                 */
+                palette: {
+                    type: "compound";
+                    value: {
+                        [key: string]: Block;
                     };
                 };
             };

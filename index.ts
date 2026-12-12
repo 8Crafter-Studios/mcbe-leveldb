@@ -3,6 +3,7 @@ export * from "./DBUtils.ts";
 export * from "./SNBTUtils.ts";
 export * from "./PrismarineNBTUtils.ts";
 export * from "./nbtSchemas.ts";
+export * from "./utils/xxHash64.ts";
 export { default as BiomeData } from "./__biome_data__.ts";
 
 declare module "prismarine-nbt" {

@@ -8,8 +8,11 @@ import { __NBT_LE_binary_string_encoding_proto_defs__ } from "./__nbt_le_bin_str
 import protodef from "protodef";
 import { decode, encode } from "iconv-lite";
 import type { TupleOf } from "type-fest";
+import { xxh64 } from "./utils/xxHash64.ts";
 
 // FIXME (Important): Check all the areas that assume the length to be stored as a single byte, and make sure that they don't actually use the same length storage method as the POI data, also see if strings actually use that method too.
+
+// TODO: There is a CORRUPTED.txt file that can be at the root of a world folder. It contains an error message, the value I observed is `Corruption: unknown WriteBatch tag`.
 
 //#region Local Constants
 
@@ -717,9 +720,16 @@ export const dimensionsMCCE = [
 export const gameModes = ["survival", "creative", "adventure", , , "default", "spectator"] as const;
 
 /**
- * The list of Minecraft game modes, with their indices corresponding to their numeric gamemode IDs.
+ * The list of Minecraft generator types, with their indices corresponding to their numeric generator IDs.
+ *
+ * - `"old"`: The Old world type.
+ * - `"infinite"`: The Infinite world type.
+ * - `"flat"`: The Flat world type.
+ * - `"nether"`: In older versions of Minecraft, this would cause the Overworld to generate as if it was the Nether.
+ * - `"the_end"`: In older versions of Minecraft, this would cause the Overworld to generate as if it was The End, but in the versions tested, it just crashes, though the structure names in the Overworld structures data are the names of the structures from The End.
+ * - `"void"`: The Void world type. This is not the same as the void flat world preset, this is pure void, and is a distinct generator type, unlike the flat world preset, no spawn platform or anything. This is the one the Void world type option in the Minecraft Editor corresponds to.
  */
-export const generatorTypes = ["old", "infinite", "flat", , , "void"] as const;
+export const generatorTypes = ["old", "infinite", "flat", "nether", "the_end", "void"] as const;
 
 /**
  * The content types for LevelDB entries.
@@ -799,6 +809,8 @@ export const MCDBEntryContentTypes = [
     "POITypes",
     "POIRegionRegistry",
     "POIRegion",
+    "NBTRegistry",
+    "NBTRegistryBackup",
     // Dev Version
     "ForcedWorldCorruption",
     // China Edition
@@ -904,6 +916,8 @@ export const MCEntryContentTypes = [
     "POITypes",
     "POIRegionRegistry",
     "POIRegion",
+    "NBTRegistry",
+    "NBTRegistryBackup",
     // Dev Version
     "ForcedWorldCorruption",
     // China Edition
@@ -1101,6 +1115,8 @@ export const MCEntryContentTypesGrouping = (function __cloneJSDoc<
     POITypes: "POI",
     POIRegionRegistry: "POI",
     POIRegion: "POI",
+    NBTRegistry: "NBTRegistry",
+    NBTRegistryBackup: "NBTRegistry",
     // Dev Version
     ForcedWorldCorruption: "ForcedWorldCorruption",
     // China Edition
@@ -2129,14 +2145,24 @@ export const entryContentTypeToFormatMap = {
         async parse(data: Buffer): Promise<NBTSchemas.NBTSchemaTypes.SubChunkPrefix> {
             let currentOffset: number = 0;
             /**
+             * Applies the new offset from reading a VarString or varint to the {@link currentOffset | current offset} and returns the value of the VarString or varint.
+             *
+             * @param result The result of the {@link readVarString} or {@link readLittleVarint} function.
+             * @returns The value of the VarString or varint.
+             */
+            function applyVarVal<T extends ReadVarStringResult | ReadLittleVarintResult>(result: T): T["value"] {
+                currentOffset = result.offset;
+                return result.value;
+            }
+            /**
              * The version of the SubChunkPrefix.
              *
-             * Should be `0x00`/`0x02`/`0x03`/`0x04`/`0x05`/`0x06`/`0x07` (1.0.0 <= x < 1.2.13), `0x01` (beta 1.2.13.5), `0x08` (1.2.13 <= x < 1.18.0),  or `0x09` (1.18.0 <= x).
-             *
-             * @todo Add handling for `0x00`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, and `0x07`.
+             * Should be `0x00`/`0x02`/`0x03`/`0x04`/`0x05`/`0x06`/`0x07` (1.0.0 <= x < 1.2.13), `0x01` (beta 1.2.13.5), `0x08` (1.2.13 <= x < 1.18.0), `0x09` (1.18.0 <= x < Preview 1.27.0.22 (Compact Block Storage Experimental Toggle) / <currently v10 is still experimental>), or `0x0A` (Preview 1.27.0.22 (Compact Block Storage Experimental Toggle) <= x).
              */
-            const version: 0x00 | 0x01 | 0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07 | 0x08 | 0x09 = data[currentOffset++]! as any;
-            if (![0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09].includes(version)) throw new Error(`Unknown SubChunkPrefix version: ${version}`);
+            const version: 0x00 | 0x01 | 0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07 | 0x08 | 0x09 | 0x0a = data[currentOffset++]! as any;
+            if (![0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a].includes(version)) {
+                throw new Error(`Unknown SubChunkPrefix version: ${version}`);
+            }
             if (version === 0x00 || version === 0x02 || version === 0x03 || version === 0x04 || version === 0x05 || version === 0x06 || version === 0x07) {
                 const block_ids: number[] = [...data.subarray(currentOffset, currentOffset + 4096)];
                 currentOffset += 4096;
@@ -2151,39 +2177,247 @@ export const entryContentTypeToFormatMap = {
                 const block_data: Range<0, 15>[] = unpackNibbleArray(2048);
                 const sky_light: Range<0, 15>[] | undefined = data.length - currentOffset > 0 ? unpackNibbleArray(2048) : undefined;
                 const block_light: Range<0, 15>[] | undefined = data.length - currentOffset > 0 ? unpackNibbleArray(2048) : undefined;
-                return NBT.comp({
-                    version: NBT.byte<0x00 | 0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07>(version),
-                    block_data: { type: "list", value: { type: "byte", value: block_data } },
-                    block_ids: { type: "list", value: { type: "byte", value: block_ids } },
-                    ...(sky_light ? { sky_light: { type: "list", value: { type: "byte", value: sky_light } } } : {}),
-                    ...(block_light ? { block_light: { type: "list", value: { type: "byte", value: block_light } } } : {}),
-                } as const satisfies NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v0["value"]);
+                return {
+                    type: "compound",
+                    value: {
+                        version: NBT.byte<0x00 | 0x02 | 0x03 | 0x04 | 0x05 | 0x06 | 0x07>(version),
+                        block_data: { type: "list", value: { type: "byte", value: block_data } },
+                        block_ids: { type: "list", value: { type: "byte", value: block_ids } },
+                        ...(sky_light ? { sky_light: { type: "list", value: { type: "byte", value: sky_light } } } : {}),
+                        ...(block_light ? { block_light: { type: "list", value: { type: "byte", value: block_light } } } : {}),
+                    },
+                } as const satisfies NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v0;
             }
-            const layers: NBTSchemas.NBTSchemaTypes.SubChunkPrefixLayer["value"][] = [];
+            if (version === 0x01 || version === 0x08 || version === 0x09) {
+                const layers: NBTSchemas.NBTSchemaTypes.SubChunkPrefixLayer["value"][] = [];
+                /**
+                 * How many blocks are in each location (ex. 2 might mean there is a snowlog layer).
+                 */
+                let numStorageBlocks: number = version === 0x01 ? 1 : data[currentOffset++]!;
+                const subChunkIndex: number | undefined = version === 0x09 ? data[currentOffset++] : undefined;
+                for (let blockIndex: number = 0; blockIndex < numStorageBlocks; blockIndex++) {
+                    const storageVersion: number = data[currentOffset]!;
+                    // 0 means a runtime palette of copmosite tag values; 1 means a network palette of numeric runtime ids (used in network packets)
+                    const isRuntimePalette: boolean = (storageVersion & 1) === 0;
+                    const bitsPerBlock: number = storageVersion >> 1;
+                    // console.log(blockIndex, storageVersion, isRuntimePalette, bitsPerBlock);
+                    if (
+                        !(
+                            (
+                                bitsPerBlock === 0 ||
+                                bitsPerBlock === 1 ||
+                                bitsPerBlock === 2 ||
+                                bitsPerBlock === 3 ||
+                                bitsPerBlock === 4 ||
+                                bitsPerBlock === 5 ||
+                                bitsPerBlock === 6 ||
+                                bitsPerBlock === 8 ||
+                                bitsPerBlock === 16 ||
+                                bitsPerBlock === 127
+                            )
+                            // TEST: Figure out if bitsPerBlock === 127 is actually valid for SubChunkPrefix or not.
+                        )
+                    ) {
+                        throw new Error(`Unknown storage version: ${storageVersion}`);
+                    }
+                    fakeAssertType<0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 16 | 17 | 32 | 33>(storageVersion);
+                    currentOffset++;
+                    if (bitsPerBlock === 127) {
+                        // REVIEW: Maybe this should have an empty block_indices array.
+                        layers.push({
+                            palette: { type: "compound", value: {} },
+                            block_indices: { type: "list", value: { type: "int", value: new Array<number>(4096).fill(0) } },
+                        });
+                        continue;
+                    }
+                    if (bitsPerBlock === 0) {
+                        if (isRuntimePalette) {
+                            // Runtime palette
+                            const paletteEntry = (await NBT.parse(data.subarray(currentOffset), "little")) as unknown as {
+                                parsed: NBTSchemas.NBTSchemaTypes.Block;
+                                type: NBT.NBTFormat;
+                                metadata: NBT.Metadata;
+                            };
+
+                            layers.push({
+                                palette: {
+                                    type: "compound",
+                                    value: {
+                                        "0": paletteEntry.parsed,
+                                    },
+                                },
+                                block_indices: { type: "list", value: { type: "int", value: new Array<number>(4096).fill(0) } },
+                            });
+                            currentOffset += paletteEntry.metadata.size;
+                            continue;
+                        } else {
+                            // Network palette
+                            throw new Error("Network palettes are not yet supported for the SubChunkPrefix parser.");
+                            // NOTE: The below code is actually fully functional.
+                            // const value: number = data.readUInt32LE(currentOffset);
+
+                            // layers.push({
+                            //     palette: {type: "compound", value: {
+                            //         "0": { type: "int", value },
+                            //     }},
+                            //     block_indices: { type: "list", value: { type: "int", value: new Array<number>(4096).fill(0) } },
+                            // });
+                            // currentOffset += 4;
+                            // continue;
+                        }
+                    }
+                    const blocksPerWord: number = Math.floor(32 / bitsPerBlock);
+                    const numints: number = Math.ceil(4096 / blocksPerWord);
+                    const blockDataOffset: number = currentOffset;
+                    let paletteOffset: number = blockDataOffset + 4 * numints; // FIXME: This variable is not necessary, use currentOffset instead.
+                    let psize: number = getInt32Val(data, paletteOffset);
+                    paletteOffset += Math.sign(bitsPerBlock) * 4;
+                    // const debugInfo = {
+                    //     version,
+                    //     blockIndex,
+                    //     storageVersion,
+                    //     bitsPerBlock,
+                    //     blocksPerWord,
+                    //     numints,
+                    //     blockDataOffset,
+                    //     paletteOffset,
+                    //     psize,
+                    //     // blockData,
+                    //     // palette,
+                    // };
+                    if (isRuntimePalette) {
+                        // Runtime palette
+                        const palette: {
+                            [paletteIndex: `${bigint}`]: NBTSchemas.NBTSchemaTypes.Block;
+                        } = {};
+                        for (let i: bigint = 0n; i < psize; i++) {
+                            // console.log(debugInfo);
+                            // appendFileSync("./test1.bin", JSON.stringify(debugInfo) + "\n");
+                            const result = (await NBT.parse(data.subarray(paletteOffset), "little")) as unknown as {
+                                parsed: NBTSchemas.NBTSchemaTypes.Block;
+                                type: NBT.NBTFormat;
+                                metadata: NBT.Metadata;
+                            };
+                            paletteOffset += result.metadata.size;
+                            palette[`${i}`] = result.parsed;
+                            // console.log(result);
+                            // appendFileSync("./test1.bin", JSON.stringify(result));
+                        }
+                        currentOffset = paletteOffset;
+                        const block_indices: number[] = [];
+                        if (bitsPerBlock > 0) {
+                            for (let i: number = 0; i < 4096; i++) {
+                                const maskVal: number = getInt32Val(data, blockDataOffset + Math.floor(i / blocksPerWord) * 4);
+                                const blockVal: number = (maskVal >> ((i % blocksPerWord) * bitsPerBlock)) & ((1 << bitsPerBlock) - 1);
+                                // const blockType: DataTypes_Block | undefined = palette[`${blockVal as unknown as bigint}`];
+                                // if (!blockType && blockVal !== -1) throw new ReferenceError(`Invalid block palette index ${blockVal} for block ${i}`);
+                                /* const chunkOffset: Vector3 = {
+                        x: (i >> 8) & 0xf,
+                        y: (i >> 4) & 0xf,
+                        z: (i >> 0) & 0xf,
+                    }; */
+                                block_indices.push(blockVal);
+                            }
+                        } else {
+                            block_indices.fill(0);
+                        }
+                        layers.push({
+                            palette: { type: "compound", value: palette },
+                            block_indices: { type: "list", value: { type: "int", value: block_indices } },
+                        });
+                    } else {
+                        // Network palette
+                        throw new Error("Network palettes are not yet supported for the SubChunkPrefix parser.");
+                        // NOTE: The below code is actually fully functional.
+                        // const palette: {
+                        //     [paletteIndex: `${bigint}`]: { type: "int"; value: number };
+                        // } = {};
+                        // for (let i: bigint = 0n; i < psize; i++) {
+                        //     // console.log(debugInfo);
+                        //     // appendFileSync("./test1.bin", JSON.stringify(debugInfo) + "\n");
+                        //     const result: number = data.readUInt32LE(paletteOffset);
+                        //     paletteOffset += 4;
+                        //     palette[`${i}`] = { type: "int", value: result };
+                        //     // console.log(result);
+                        //     // appendFileSync("./test1.bin", JSON.stringify(result));
+                        // }
+                        // currentOffset = paletteOffset;
+                        // const block_indices: number[] = [];
+                        // if (bitsPerBlock > 0) {
+                        //     for (let i: number = 0; i < 4096; i++) {
+                        //         const maskVal: number = getInt32Val(data, blockDataOffset + Math.floor(i / blocksPerWord) * 4);
+                        //         const blockVal: number = (maskVal >> ((i % blocksPerWord) * bitsPerBlock)) & ((1 << bitsPerBlock) - 1);
+                        //         // const blockType: DataTypes_Block | undefined = palette[`${blockVal as unknown as bigint}`];
+                        //         // if (!blockType && blockVal !== -1) throw new ReferenceError(`Invalid block palette index ${blockVal} for block ${i}`);
+                        //         /* const chunkOffset: Vector3 = {
+                        //     x: (i >> 8) & 0xf,
+                        //     y: (i >> 4) & 0xf,
+                        //     z: (i >> 0) & 0xf,
+                        // }; */
+                        //         block_indices.push(blockVal);
+                        //     }
+                        // } else {
+                        //     block_indices.fill(0);
+                        // }
+                        // layers.push({
+                        //     storageVersion: NBT.byte(storageVersion),
+                        //     palette: {type: "compound", value: palette},
+                        //     block_indices: { type: "list", value: { type: "int", value: block_indices } },
+                        // });
+                    }
+                }
+                if (version === 0x01) {
+                    return {
+                        type: "compound",
+                        value: {
+                            version: NBT.byte<0x01>(version),
+                            layerCount: NBT.byte<1>(numStorageBlocks as 1),
+                            layers: { type: "list", value: { type: "compound", value: layers as [(typeof layers)[0]] } },
+                        },
+                    } as const satisfies NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v1;
+                }
+                return {
+                    type: "compound",
+                    value: {
+                        version: NBT.byte<0x08 | 0x09>(version),
+                        layerCount: NBT.byte(numStorageBlocks),
+                        layers: {
+                            type: "list",
+                            value: { type: "compound", value: layers as NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v8["value"]["layers"]["value"]["value"] },
+                        },
+                        ...(version === 0x09 ?
+                            {
+                                subChunkIndex: NBT.byte(subChunkIndex!),
+                            }
+                        :   {}),
+                    },
+                } as const satisfies NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v8;
+            }
+            const layers: NBTSchemas.NBTSchemaTypes.SubChunkPrefixLayer_v10["value"][] = [];
             /**
-             * How many blocks are in each location (ex. 2 might mean here is a waterlog layer).
+             * How many blocks are in each location (ex. 2 might mean there is a snowlog layer).
              */
-            let numStorageBlocks: number = version === 0x01 ? 1 : data[currentOffset++]!;
-            const subChunkIndex: number | undefined = version >= 0x09 ? data[currentOffset++] : undefined;
+            let numStorageBlocks: number = data[currentOffset++]!;
+            const subChunkIndex: number = data[currentOffset++]!;
             for (let blockIndex: number = 0; blockIndex < numStorageBlocks; blockIndex++) {
                 const storageVersion: number = data[currentOffset]!;
-                // 0 means a runtime palette of copmosite tag values; 1 means a network palette of numeric runtime ids (used in network packets)
+                // 0 means a runtime palette of copmosite tag values; 1 means a network palette of numeric runtime ids (used in network packets) // FIXME: This comment is inaccurate for v10.
                 const isRuntimePalette: boolean = (storageVersion & 1) === 0;
-                const bitsPerBlock: number = storageVersion >> 1;
+                const minBitsPerBlock: number = storageVersion >> 1;
                 // console.log(blockIndex, storageVersion, isRuntimePalette, bitsPerBlock);
                 if (
                     !(
                         (
-                            bitsPerBlock === 0 ||
-                            bitsPerBlock === 1 ||
-                            bitsPerBlock === 2 ||
-                            bitsPerBlock === 3 ||
-                            bitsPerBlock === 4 ||
-                            bitsPerBlock === 5 ||
-                            bitsPerBlock === 6 ||
-                            bitsPerBlock === 8 ||
-                            bitsPerBlock === 16 ||
-                            bitsPerBlock === 127
+                            minBitsPerBlock === 0 ||
+                            minBitsPerBlock === 1 ||
+                            minBitsPerBlock === 2 ||
+                            minBitsPerBlock === 3 ||
+                            minBitsPerBlock === 4 ||
+                            minBitsPerBlock === 5 ||
+                            minBitsPerBlock === 6 ||
+                            minBitsPerBlock === 8 ||
+                            minBitsPerBlock === 16 ||
+                            minBitsPerBlock === 127
                         )
                         // TEST: Figure out if bitsPerBlock === 127 is actually valid for SubChunkPrefix or not.
                     )
@@ -2192,30 +2426,31 @@ export const entryContentTypeToFormatMap = {
                 }
                 fakeAssertType<0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 16 | 17 | 32 | 33>(storageVersion);
                 currentOffset++;
-                if (bitsPerBlock === 127) {
+                if (minBitsPerBlock === 127) {
                     // REVIEW: Maybe this should have an empty block_indices array.
                     layers.push({
-                        palette: NBT.comp({}),
+                        palette_indices: { type: "compound", value: {} },
                         block_indices: { type: "list", value: { type: "int", value: new Array<number>(4096).fill(0) } },
                     });
                     continue;
                 }
-                if (bitsPerBlock === 0) {
+                if (minBitsPerBlock === 0) {
+                    // TODO: See if there even is a network palette for v10 (there probably is).
                     if (isRuntimePalette) {
-                        // Runtime palette
-                        const paletteEntry = (await NBT.parse(data.subarray(currentOffset), "little")) as unknown as {
-                            parsed: NBTSchemas.NBTSchemaTypes.Block;
-                            type: NBT.NBTFormat;
-                            metadata: NBT.Metadata;
-                        };
-
+                        const paletteMapEntryCount: number = applyVarVal(readLittleVarint(data, currentOffset));
+                        const palette_indices: {
+                            [paletteIndex: `${bigint}`]: NBT.Int;
+                        } = {};
+                        if (paletteMapEntryCount !== 1) {
+                            throw new Error(`Invalid palette map entry count for 0 bits per block, expected 1, got ${paletteMapEntryCount}`);
+                        }
+                        palette_indices["0"] = { type: "int", value: applyVarVal(readLittleVarint(data, currentOffset)) };
+                        const numshorts: number = applyVarVal(readLittleVarint(data, currentOffset)); // Should be 0. // IDEA: Maybe add a check here to make sure that this is 0.
+                        void numshorts;
                         layers.push({
-                            palette: NBT.comp({
-                                "0": paletteEntry.parsed,
-                            }),
+                            palette_indices: { type: "compound", value: palette_indices },
                             block_indices: { type: "list", value: { type: "int", value: new Array<number>(4096).fill(0) } },
                         });
-                        currentOffset += paletteEntry.metadata.size;
                         continue;
                     } else {
                         // Network palette
@@ -2224,21 +2459,16 @@ export const entryContentTypeToFormatMap = {
                         // const value: number = data.readUInt32LE(currentOffset);
 
                         // layers.push({
-                        //     palette: NBT.comp({
+                        //     palette: {type: "compound", value: {
                         //         "0": { type: "int", value },
-                        //     }),
+                        //     }},
                         //     block_indices: { type: "list", value: { type: "int", value: new Array<number>(4096).fill(0) } },
                         // });
                         // currentOffset += 4;
                         // continue;
                     }
                 }
-                const blocksPerWord: number = Math.floor(32 / bitsPerBlock);
-                const numints: number = Math.ceil(4096 / blocksPerWord);
-                const blockDataOffset: number = currentOffset;
-                let paletteOffset: number = blockDataOffset + 4 * numints;
-                let psize: number = getInt32Val(data, paletteOffset);
-                paletteOffset += Math.sign(bitsPerBlock) * 4;
+                let psize: number = applyVarVal(readLittleVarint(data, currentOffset));
                 // const debugInfo = {
                 //     version,
                 //     blockIndex,
@@ -2254,27 +2484,20 @@ export const entryContentTypeToFormatMap = {
                 // };
                 if (isRuntimePalette) {
                     // Runtime palette
-                    const palette: {
-                        [paletteIndex: `${bigint}`]: NBTSchemas.NBTSchemaTypes.Block;
+                    const palette_indices: {
+                        [paletteIndex: `${bigint}`]: NBT.Int;
                     } = {};
                     for (let i: bigint = 0n; i < psize; i++) {
-                        // console.log(debugInfo);
-                        // appendFileSync("./test1.bin", JSON.stringify(debugInfo) + "\n");
-                        const result = (await NBT.parse(data.subarray(paletteOffset), "little")) as unknown as {
-                            parsed: NBTSchemas.NBTSchemaTypes.Block;
-                            type: NBT.NBTFormat;
-                            metadata: NBT.Metadata;
-                        };
-                        paletteOffset += result.metadata.size;
-                        palette[`${i}`] = result.parsed;
-                        // console.log(result);
-                        // appendFileSync("./test1.bin", JSON.stringify(result));
+                        palette_indices[`${i}`] = { type: "int", value: applyVarVal(readLittleVarint(data, currentOffset)) };
                     }
-                    currentOffset = paletteOffset;
+                    const numshorts: number = applyVarVal(readLittleVarint(data, currentOffset));
+                    const bitsPerBlock: number = numshorts / 256; // In v10 bitsPerBlock can differ from minBitsPerBlock. ex. minBitsPerBlock can be 3 while bitsPerBlock is 4. bitsPerBlock is always a power of 2 (in the data observed; it may be able to have other values).
+                    const blocksPerWord: number = Math.floor(32 / bitsPerBlock);
                     const block_indices: number[] = [];
                     if (bitsPerBlock > 0) {
                         for (let i: number = 0; i < 4096; i++) {
-                            const maskVal: number = getInt32Val(data, blockDataOffset + Math.floor(i / blocksPerWord) * 4);
+                            // REVIEW: Make sure the data actually always is a multiple of 4 bytes.
+                            const maskVal: number = getInt32Val(data, currentOffset + Math.floor(i / blocksPerWord) * 4);
                             const blockVal: number = (maskVal >> ((i % blocksPerWord) * bitsPerBlock)) & ((1 << bitsPerBlock) - 1);
                             // const blockType: DataTypes_Block | undefined = palette[`${blockVal as unknown as bigint}`];
                             // if (!blockType && blockVal !== -1) throw new ReferenceError(`Invalid block palette index ${blockVal} for block ${i}`);
@@ -2285,17 +2508,18 @@ export const entryContentTypeToFormatMap = {
                     }; */
                             block_indices.push(blockVal);
                         }
+                        currentOffset += numshorts * 2; // TEST (Important): Verify numshorts is actually always half the number of bytes in the block indices data.
                     } else {
                         block_indices.fill(0);
                     }
                     layers.push({
-                        palette: NBT.comp(palette),
+                        palette_indices: { type: "compound", value: palette_indices },
                         block_indices: { type: "list", value: { type: "int", value: block_indices } },
                     });
                 } else {
                     // Network palette
                     throw new Error("Network palettes are not yet supported for the SubChunkPrefix parser.");
-                    // NOTE: The below code is actually fully functional.
+                    // NOTE: The below code was made for the pre-v10 SubChunkPrefix, it will need to be updated before it can be added.
                     // const palette: {
                     //     [paletteIndex: `${bigint}`]: { type: "int"; value: number };
                     // } = {};
@@ -2328,28 +2552,23 @@ export const entryContentTypeToFormatMap = {
                     // }
                     // layers.push({
                     //     storageVersion: NBT.byte(storageVersion),
-                    //     palette: NBT.comp(palette),
+                    //     palette: {type: "compound", value: palette},
                     //     block_indices: { type: "list", value: { type: "int", value: block_indices } },
                     // });
                 }
             }
-            if (version === 0x01) {
-                return NBT.comp({
-                    version: NBT.byte<0x01>(version),
-                    layerCount: NBT.byte<1>(numStorageBlocks as 1),
-                    layers: { type: "list", value: NBT.comp(layers as [(typeof layers)[0]]) },
-                } as const satisfies NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v1["value"]);
-            }
-            return NBT.comp({
-                version: NBT.byte<0x08 | 0x09>(version),
-                layerCount: NBT.byte(numStorageBlocks),
-                layers: { type: "list", value: NBT.comp(layers as NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v8["value"]["layers"]["value"]["value"]) },
-                ...(version >= 0x09 ?
-                    {
-                        subChunkIndex: NBT.byte(subChunkIndex!),
-                    }
-                :   {}),
-            } as const satisfies NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v8["value"]);
+            return {
+                type: "compound",
+                value: {
+                    version: NBT.byte<0x0a>(version),
+                    layerCount: NBT.byte(numStorageBlocks),
+                    layers: {
+                        type: "list",
+                        value: { type: "compound", value: layers as NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v10["value"]["layers"]["value"]["value"] },
+                    },
+                    subChunkIndex: NBT.byte(subChunkIndex),
+                },
+            } as const satisfies NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v10;
         },
         /**
          * The function to serialize the data.
@@ -2360,7 +2579,7 @@ export const entryContentTypeToFormatMap = {
          * @returns The serialized data, as a buffer.
          */
         serialize(data: NBTSchemas.NBTSchemaTypes.SubChunkPrefix): Buffer<ArrayBuffer> {
-            if (![0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09].includes(data.value.version.value))
+            if (![0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a].includes(data.value.version.value))
                 throw new Error(`Unsupported subchunk prefix version: ${data.value.version.value}`);
             switch (data.value.version.value) {
                 case 0x00:
@@ -2451,6 +2670,302 @@ export const entryContentTypeToFormatMap = {
                     );
                     return Buffer.concat([buffer, ...layerBuffers]);
                 }
+                case 0x0a: {
+                    fakeAssertType<NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v10>(data);
+                    const buffer: Buffer<ArrayBuffer> = Buffer.from([data.value.version.value, data.value.layerCount.value, data.value.subChunkIndex.value]);
+                    const layerBuffers: Buffer<ArrayBuffer>[] = data.value.layers.value.value.map(
+                        (layer: NBTSchemas.NBTSchemaTypes.SubChunkPrefixLayer_v10["value"]): Buffer<ArrayBuffer> => {
+                            // 0 means a runtime palette of copmosite tag values; 1 means a network palette of numeric runtime ids (used in network packets) // FIXME: This comment is inaccurate for v10.
+                            const isRuntimePalette: boolean = true; /* layer.isRuntimePalette.value === 1 */ /* (layer.storageVersion.value & 1) === 0 */
+                            if (!isRuntimePalette) {
+                                throw new Error("Network palettes are not yet supported for the SubChunkPrefix serializer.");
+                            }
+                            const paletteKeys: `${bigint}`[] = (Object.keys(layer.palette_indices.value) as `${bigint}`[]).sort(
+                                (a: `${bigint}`, b: `${bigint}`): number => Number(a) - Number(b)
+                            );
+                            const bitsPerBlockOriginal: number = Math.max(1, Math.ceil(Math.log2(paletteKeys.length)));
+                            const minBitsPerBlockDivisors: number[] = [1, 2, 3, 4, 5, 6, 8, 16];
+                            const bitsPerBlockDivisors: number[] = [1, 2, 4, 8, 16];
+
+                            const blockCount: number = layer.block_indices.value.value.length;
+                            const minBitsPerBlock: number =
+                                paletteKeys.length === 0 ? 127
+                                : paletteKeys.length === 1 ? 0
+                                : (minBitsPerBlockDivisors.find((d: number): boolean => d >= bitsPerBlockOriginal) ?? 16);
+                            const bitsPerBlock: number =
+                                paletteKeys.length === 0 ? 127
+                                : paletteKeys.length === 1 ? 0
+                                : (bitsPerBlockDivisors.find((d: number): boolean => d >= bitsPerBlockOriginal) ?? 16);
+                            if (minBitsPerBlock === 127) return Buffer.from([(0x7f << 1) | +!isRuntimePalette]);
+                            const buffers: (Uint8Array | Buffer)[] = [Uint8Array.from([(minBitsPerBlock << 1) | +!isRuntimePalette])];
+                            if (isRuntimePalette) {
+                                // Runtime palette
+                                const paletteLengthBuffer: Buffer<ArrayBuffer> = Buffer.from(
+                                    writeLittleVarint(Object.keys(layer.palette_indices.value).length)
+                                );
+                                buffers.push(paletteLengthBuffer);
+                                for (let paletteIndex: number = 0; paletteIndex < paletteKeys.length; paletteIndex++) {
+                                    const value: number = layer.palette_indices.value[paletteKeys[paletteIndex]!]!.value;
+                                    buffers.push(Buffer.from(writeLittleVarint(value)));
+                                }
+                            } else {
+                                // Network palette
+                                // const paletteBuffer: Buffer<ArrayBuffer> = Buffer.alloc(paletteKeys.length * 4);
+                                const paletteLengthBuffer: Buffer<ArrayBuffer> = Buffer.from(
+                                    writeLittleVarint(Object.keys(layer.palette_indices.value).length)
+                                );
+                                buffers.push(paletteLengthBuffer);
+                                for (let paletteIndex: number = 0; paletteIndex < paletteKeys.length; paletteIndex++) {
+                                    const value: number = layer.palette_indices.value[paletteKeys[paletteIndex]!]!
+                                        .value as unknown as number; /* TEMP: This as statement can be removed when the types for network palettes are added. */
+                                    // FIXME: It is unknown if network palettes exist in v10, and whether they use ints or varints.
+                                    buffers.push(Buffer.from(writeLittleVarint(value)));
+                                    // setInt32Val(paletteBuffer, paletteIndex * 4, value);
+                                }
+                                // buffers.push(paletteBuffer);
+                            }
+                            if (minBitsPerBlock > 0) {
+                                const blocksPerWord: number = Math.floor(32 / bitsPerBlock);
+                                const wordCount: number = Math.ceil(blockCount / blocksPerWord);
+                                const blockIndicesBuffer: Buffer<ArrayBuffer> = Buffer.alloc(Math.ceil(wordCount * 4));
+                                writeBlockIndices(blockIndicesBuffer, 0, layer.block_indices.value.value, bitsPerBlock, blocksPerWord);
+                                const numshortsBuffer: Buffer<ArrayBuffer> = Buffer.from(writeLittleVarint(blockIndicesBuffer.length / 2));
+                                buffers.push(numshortsBuffer, blockIndicesBuffer);
+                            } else {
+                                const numshortsBuffer: Buffer<ArrayBuffer> = Buffer.from(writeLittleVarint(0));
+                                buffers.push(numshortsBuffer);
+                            }
+                            return Buffer.concat(buffers);
+                        }
+                    );
+                    return Buffer.concat([buffer, ...layerBuffers]);
+                }
+            }
+        },
+        // TO-DO: Add a default value for this.
+    },
+    /**
+     * The NBTRegistry content type contains data for the persistent NBT registry, which stores block permutation data for SubChunkPrefix v10.
+     *
+     * @see {@link NBTSchemas.nbtSchemas.NBTRegistry}
+     */
+    NBTRegistry: {
+        /**
+         * The format type of the data.
+         */
+        type: "custom",
+        /**
+         * The format type that results from the {@link entryContentTypeToFormatMap.NBTRegistry.parse | parse} method.
+         */
+        resultType: "JSONNBT",
+        /**
+         * The function to parse the data.
+         *
+         * The {@link data} parameter should be the buffer read directly from the file or LevelDB entry.
+         *
+         * @param data The data to parse, as a buffer.
+         * @returns A promise that resolves with the parsed data.
+         *
+         * @throws {Error} If the SubChunkPrefix version is unknown.
+         * @throws {Error} If the storage version is unknown.
+         */
+        // TODO: Make this synchronous.
+        async parse(data: Buffer): Promise<NBTSchemas.NBTSchemaTypes.NBTRegistry> {
+            if (data[0] !== 0x4e) throw new TypeError(`Expected byte 0 of NBTRegistry data to be 0x4E but got ${data[0]} instead.`);
+            if (data[1] !== 0x42) throw new TypeError(`Expected byte 1 of NBTRegistry data to be 0x42 but got ${data[1]} instead.`);
+            if (data[2] !== 0x52) throw new TypeError(`Expected byte 2 of NBTRegistry data to be 0x52 but got ${data[2]} instead.`);
+            if (data[3] !== 0x47) throw new TypeError(`Expected byte 3 of NBTRegistry data to be 0x47 but got ${data[3]} instead.`);
+            let currentOffset: number = 4;
+            /**
+             * Applies the new offset from reading a VarString or varint to the {@link currentOffset | current offset} and returns the value of the VarString or varint.
+             *
+             * @param result The result of the {@link readVarString} or {@link readLittleVarint} function.
+             * @returns The value of the VarString or varint.
+             */
+            function applyVarVal<T extends ReadVarStringResult | ReadLittleVarintResult>(result: T): T["value"] {
+                currentOffset = result.offset;
+                return result.value;
+            }
+            /**
+             * The version of the NBTRegistry.
+             *
+             * Should be `0x02` (Preview 1.27.0.22 (Compact Block Storage Experimental Toggle) <= x).
+             */
+            const version: 0x02 = data.readUint32LE(currentOffset) as any;
+            currentOffset += 4;
+            if (![0x02].includes(version)) {
+                throw new Error(`Unknown NBTRegistry version: ${version}`);
+            }
+            const pageSize: 0x02 = data.readUint32LE(currentOffset) as any;
+            currentOffset += 4;
+            const palette: {
+                [paletteIndex: `${bigint}`]: NBTSchemas.NBTSchemaTypes.Block;
+            } = {};
+            // REVIEW: Decide if this should validate the checksum or not.
+            // const checksum: Buffer = data.subarray(-8);
+            {
+                let i: bigint = 0n;
+                while (currentOffset < data.length - 8) {
+                    const result = (await NBT.parse(data.subarray(currentOffset), "little")) as unknown as {
+                        parsed: NBTSchemas.NBTSchemaTypes.Block & Partial<Pick<NBT.NBT, "name">>;
+                        type: NBT.NBTFormat;
+                        metadata: NBT.Metadata;
+                    };
+                    delete result.parsed.name;
+                    currentOffset += result.metadata.size;
+                    palette[`${i++}`] = result.parsed;
+                }
+            }
+            return {
+                type: "compound",
+                value: {
+                    version: NBT.int<0x02>(version),
+                    pageSize: NBT.int(pageSize),
+                    palette: { type: "compound", value: palette },
+                },
+            } as const satisfies NBTSchemas.NBTSchemaTypes.NBTRegistry;
+        },
+        /**
+         * The function to serialize the data.
+         *
+         * This result of this can be written directly to the file or LevelDB entry.
+         *
+         * @param data The data to serialize.
+         * @returns The serialized data, as a buffer.
+         */
+        serialize(data: NBTSchemas.NBTSchemaTypes.NBTRegistry): Buffer<ArrayBuffer> {
+            if (![0x02].includes(data.value.version.value)) throw new Error(`Unsupported NBTRegistry version: ${data.value.version.value}`);
+            switch (data.value.version.value) {
+                case 0x02: {
+                    // fakeAssertType<NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v1 | NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v8>(data);
+                    const paletteKeys: `${bigint}`[] = (Object.keys(data.value.palette.value) as `${bigint}`[]).sort(
+                        (a: `${bigint}`, b: `${bigint}`): number => Number(a) - Number(b)
+                    );
+                    const paletteBuffers: Buffer[] = [];
+                    for (let paletteIndex: number = 0; paletteIndex < paletteKeys.length; paletteIndex++) {
+                        const block: NBTSchemas.NBTSchemaTypes.Block = data.value.palette.value[paletteKeys[paletteIndex]!]!;
+                        paletteBuffers.push(NBT.writeUncompressed({ name: "", ...block }, "little"));
+                    }
+                    const buffer: Buffer<ArrayBuffer> = Buffer.concat([
+                        Buffer.from([0x4e, 0x42, 0x52, 0x47]),
+                        writeInt32LE(data.value.version.value),
+                        writeInt32LE(data.value.pageSize.value),
+                        ...paletteBuffers,
+                        Buffer.alloc(8),
+                    ]);
+                    const checksum: bigint = xxh64(buffer.subarray(0, -8));
+                    buffer.writeBigUInt64LE(checksum, buffer.length - 8);
+                    return buffer;
+                }
+            }
+        },
+        // TO-DO: Add a default value for this.
+    },
+    /**
+     * The NBTRegistryBackup contains backup data for the persistent NBT registry, which stores block permutation data for SubChunkPrefix v10.
+     *
+     * The NBTRegistryBackup data is an exact copy of the NBTRegistry data.
+     *
+     * @see {@link NBTSchemas.nbtSchemas.NBTRegistry}
+     */
+    NBTRegistryBackup: {
+        /**
+         * The format type of the data.
+         */
+        type: "custom",
+        /**
+         * The format type that results from the {@link entryContentTypeToFormatMap.NBTRegistryBackup.parse | parse} method.
+         */
+        resultType: "JSONNBT",
+        /**
+         * The function to parse the data.
+         *
+         * The {@link data} parameter should be the buffer read directly from the file or LevelDB entry.
+         *
+         * @param data The data to parse, as a buffer.
+         * @returns A promise that resolves with the parsed data.
+         *
+         * @throws {Error} If the SubChunkPrefix version is unknown.
+         * @throws {Error} If the storage version is unknown.
+         */
+        // TODO: Make this synchronous.
+        async parse(data: Buffer): Promise<NBTSchemas.NBTSchemaTypes.NBTRegistry> {
+            if (data[0] !== 0x4e) throw new TypeError(`Expected byte 0 of NBTRegistryBackup data to be 0x4E but got ${data[0]} instead.`);
+            if (data[1] !== 0x42) throw new TypeError(`Expected byte 1 of NBTRegistryBackup data to be 0x42 but got ${data[1]} instead.`);
+            if (data[2] !== 0x52) throw new TypeError(`Expected byte 2 of NBTRegistryBackup data to be 0x52 but got ${data[2]} instead.`);
+            if (data[3] !== 0x47) throw new TypeError(`Expected byte 3 of NBTRegistryBackup data to be 0x47 but got ${data[3]} instead.`);
+            let currentOffset: number = 4;
+            /**
+             * The version of the NBTRegistry.
+             *
+             * Should be `0x02` (Preview 1.27.0.22 (Compact Block Storage Experimental Toggle) <= x).
+             */
+            const version: 0x02 = data.readUint32LE(currentOffset) as any;
+            currentOffset += 4;
+            if (![0x02].includes(version)) {
+                throw new Error(`Unknown NBTRegistryBackup version: ${version}`);
+            }
+            const pageSize: 0x02 = data.readUint32LE(currentOffset) as any;
+            currentOffset += 4;
+            const palette: {
+                [paletteIndex: `${bigint}`]: NBTSchemas.NBTSchemaTypes.Block;
+            } = {};
+            // REVIEW: Decide if this should validate the checksum or not.
+            // const checksum: Buffer = data.subarray(-8);
+            {
+                let i: bigint = 0n;
+                while (currentOffset < data.length - 8) {
+                    const result = (await NBT.parse(data.subarray(currentOffset), "little")) as unknown as {
+                        parsed: NBTSchemas.NBTSchemaTypes.Block & Partial<Pick<NBT.NBT, "name">>;
+                        type: NBT.NBTFormat;
+                        metadata: NBT.Metadata;
+                    };
+                    delete result.parsed.name;
+                    currentOffset += result.metadata.size;
+                    palette[`${i++}`] = result.parsed;
+                }
+            }
+            return {
+                type: "compound",
+                value: {
+                    version: NBT.int<0x02>(version),
+                    pageSize: NBT.int(pageSize),
+                    palette: { type: "compound", value: palette },
+                },
+            } as const satisfies NBTSchemas.NBTSchemaTypes.NBTRegistry;
+        },
+        /**
+         * The function to serialize the data.
+         *
+         * This result of this can be written directly to the file or LevelDB entry.
+         *
+         * @param data The data to serialize.
+         * @returns The serialized data, as a buffer.
+         */
+        serialize(data: NBTSchemas.NBTSchemaTypes.NBTRegistry): Buffer<ArrayBuffer> {
+            if (![0x02].includes(data.value.version.value)) throw new Error(`Unsupported NBTRegistryBackup version: ${data.value.version.value}`);
+            switch (data.value.version.value) {
+                case 0x02: {
+                    // fakeAssertType<NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v1 | NBTSchemas.NBTSchemaTypes.SubChunkPrefix_v8>(data);
+                    const paletteKeys: `${bigint}`[] = (Object.keys(data.value.palette.value) as `${bigint}`[]).sort(
+                        (a: `${bigint}`, b: `${bigint}`): number => Number(a) - Number(b)
+                    );
+                    const paletteBuffers: Buffer[] = [];
+                    for (let paletteIndex: number = 0; paletteIndex < paletteKeys.length; paletteIndex++) {
+                        const block: NBTSchemas.NBTSchemaTypes.Block = data.value.palette.value[paletteKeys[paletteIndex]!]!;
+                        paletteBuffers.push(NBT.writeUncompressed({ name: "", ...block }, "little"));
+                    }
+                    const buffer: Buffer<ArrayBuffer> = Buffer.concat([
+                        Buffer.from([0x4e, 0x42, 0x52, 0x47]),
+                        writeInt32LE(data.value.version.value),
+                        writeInt32LE(data.value.pageSize.value),
+                        ...paletteBuffers,
+                        Buffer.alloc(8),
+                    ]);
+                    const checksum: bigint = xxh64(buffer.subarray(0, -8));
+                    buffer.writeBigUInt64LE(checksum, buffer.length - 8);
+                    return buffer;
+                }
             }
         },
         // TO-DO: Add a default value for this.
@@ -2504,14 +3019,17 @@ export const entryContentTypeToFormatMap = {
             const grass_color: number[] = [...data.subarray(currentOffset, currentOffset + 1024)];
             currentOffset += 1024;
 
-            return NBT.comp({
-                block_ids: { type: "list", value: { type: "byte", value: block_ids } },
-                block_data: { type: "list", value: { type: "byte", value: block_data } },
-                sky_light: { type: "list", value: { type: "byte", value: sky_light } },
-                block_light: { type: "list", value: { type: "byte", value: block_light } },
-                height_map: { type: "list", value: { type: "byte", value: height_map } },
-                grass_color: { type: "list", value: { type: "byte", value: grass_color } },
-            } as const satisfies NBTSchemas.NBTSchemaTypes.LegacyTerrain["value"]);
+            return {
+                type: "compound",
+                value: {
+                    block_ids: { type: "list", value: { type: "byte", value: block_ids } },
+                    block_data: { type: "list", value: { type: "byte", value: block_data } },
+                    sky_light: { type: "list", value: { type: "byte", value: sky_light } },
+                    block_light: { type: "list", value: { type: "byte", value: block_light } },
+                    height_map: { type: "list", value: { type: "byte", value: height_map } },
+                    grass_color: { type: "list", value: { type: "byte", value: grass_color } },
+                },
+            } as const satisfies NBTSchemas.NBTSchemaTypes.LegacyTerrain;
         },
         /**
          * The function to serialize the data.
@@ -4492,7 +5010,7 @@ export const entryContentTypeToFormatMap = {
              * Applies the new offset from reading a VarString or varint to the {@link i | current offset} and returns the value of the VarString or varint.
              *
              * @param result The result of the {@link readVarString} or {@link readLittleVarint} function.
-             * @returns The string value of the VarString or varint.
+             * @returns The value of the VarString or varint.
              */
             function applyVarVal<T extends ReadVarStringResult | ReadLittleVarintResult>(result: T): T["value"] {
                 i = result.offset;
@@ -4579,7 +5097,7 @@ export const entryContentTypeToFormatMap = {
              * Applies the new offset from reading a VarString or varint to the {@link i | current offset} and returns the value of the VarString or varint.
              *
              * @param result The result of the {@link readVarString} or {@link readLittleVarint} function.
-             * @returns The string value of the VarString or varint.
+             * @returns The value of the VarString or varint.
              */
             function applyVarVal<T extends ReadVarStringResult | ReadLittleVarintResult>(result: T): T["value"] {
                 i = result.offset;
@@ -4676,7 +5194,7 @@ export const entryContentTypeToFormatMap = {
              * Applies the new offset from reading a VarString or varint to the {@link i | current offset} and returns the value of the VarString or varint.
              *
              * @param result The result of the {@link readVarString} or {@link readLittleVarint} function.
-             * @returns The string value of the VarString or varint.
+             * @returns The value of the VarString or varint.
              */
             function applyVarVal<T extends ReadVarStringResult | ReadLittleVarintResult>(result: T): T["value"] {
                 i = result.offset;
@@ -5012,7 +5530,7 @@ export const entryContentTypeToFormatMap = {
              * Applies the new offset from reading a VarString or varint to the {@link i | current offset} and returns the value of the VarString or varint.
              *
              * @param result The result of the {@link readVarString} or {@link readLittleVarint} function.
-             * @returns The string value of the VarString or varint.
+             * @returns The value of the VarString or varint.
              */
             function applyVarVal<T extends ReadVarStringResult | ReadLittleVarintResult>(result: T): T["value"] {
                 i = result.offset;
@@ -5798,9 +6316,9 @@ export const entryContentTypeToFormatMap = {
          */
         parse(data: Buffer): Pick<NBT.NBT, "name"> & NBTSchemas.NBTSchemaTypes.LANPlayerDat {
             if (data[0] !== 0x50) throw new TypeError(`Expected byte 0 of LANPlayerDat data to be 0x50 but got ${data[0]} instead.`);
-            if (data[1] !== 0x4c) throw new TypeError(`Expected byte 1 of LANPlayerDat data to be 0x4C but got ${data[0]} instead.`);
-            if (data[2] !== 0x52) throw new TypeError(`Expected byte 2 of LANPlayerDat data to be 0x52 but got ${data[0]} instead.`);
-            if (data[3] !== 0x00) throw new TypeError(`Expected byte 3 of LANPlayerDat data to be 0x00 but got ${data[0]} instead.`);
+            if (data[1] !== 0x4c) throw new TypeError(`Expected byte 1 of LANPlayerDat data to be 0x4C but got ${data[1]} instead.`);
+            if (data[2] !== 0x52) throw new TypeError(`Expected byte 2 of LANPlayerDat data to be 0x52 but got ${data[2]} instead.`);
+            if (data[3] !== 0x00) throw new TypeError(`Expected byte 3 of LANPlayerDat data to be 0x00 but got ${data[3]} instead.`);
             const storageVersion: number = data.readUInt32LE(4);
             const dataLength: number = data.readUInt32LE(8);
             if (storageVersion === 1) {
@@ -5884,9 +6402,9 @@ export const entryContentTypeToFormatMap = {
             };
         } /* TEMP */ {
             if (data[0] !== 0x45) throw new TypeError(`Expected byte 0 of EntitiesDat data to be 0x45 but got ${data[0]} instead.`);
-            if (data[1] !== 0x4e) throw new TypeError(`Expected byte 1 of EntitiesDat data to be 0x4E but got ${data[0]} instead.`);
-            if (data[2] !== 0x54) throw new TypeError(`Expected byte 2 of EntitiesDat data to be 0x54 but got ${data[0]} instead.`);
-            if (data[3] !== 0x00) throw new TypeError(`Expected byte 3 of EntitiesDat data to be 0x00 but got ${data[0]} instead.`);
+            if (data[1] !== 0x4e) throw new TypeError(`Expected byte 1 of EntitiesDat data to be 0x4E but got ${data[1]} instead.`);
+            if (data[2] !== 0x54) throw new TypeError(`Expected byte 2 of EntitiesDat data to be 0x54 but got ${data[2]} instead.`);
+            if (data[3] !== 0x00) throw new TypeError(`Expected byte 3 of EntitiesDat data to be 0x00 but got ${data[3]} instead.`);
             const storageVersion: number = data.readUInt32LE(4);
             const dataLength: number = data.readUInt32LE(8);
             if (storageVersion === 1) {
@@ -7214,7 +7732,7 @@ export interface StructureSectionData extends NBT.Compound {
      *
      * The first layer is the block layer.
      *
-     * The second layer is the waterlog layer, even though it is mainly used for waterlogging, other blocks can be put here to,
+     * The second layer is the snowlog layer, even though it is mainly used for snowlogging, other blocks can be put here to,
      * which allows for putting two blocks in the same location, or creating ghost blocks (as blocks in this layer cannot be interacted with,
      * however when the corresponding block in the block layer is broken, this block gets moved to the block layer).
      */
@@ -7227,7 +7745,7 @@ export interface StructureSectionData extends NBT.Compound {
                     type: `${NBT.TagType.Int}`;
                     value: number[];
                 },
-                waterlogLayer: {
+                snowlogLayer: {
                     type: `${NBT.TagType.Int}`;
                     value: number[];
                 },
@@ -8672,6 +9190,10 @@ export function getContentTypeFromDBKey(key: Buffer): MCDBEntryContentType {
             return "POIRegionRegistry";
         case /^poi\.\d+\.regions\.-?\d+\.-?\d+$/.test(stringKey):
             return "POIRegion";
+        case /^~nbt_registry_\d+$/.test(stringKey):
+            return "NBTRegistry";
+        case /^!nbt_registry_backup_\d+$/.test(stringKey):
+            return "NBTRegistryBackup";
     }
     // TODO: Make this more strict.
     if (key.length === 21) {

@@ -1,6 +1,41 @@
 <!-- -   Added the `EntitiesDat` NBT schema. -->
 <!-- -   Added the `LegacyConsolePlayer` NBT schema. -->
 
+# v1.31.0
+
+## Additions
+
+-   Added support for `SubChunkPrefix` version `0x0A` (v10).
+-   Added the `NBTRegistry` content type.
+-   Added the `NBTRegistry` NBT schema.
+-   Added the `NBTRegistryBackup` content type.
+-   Added the `SubChunkPrefix_v10` NBT schema.
+-   Added the `SubChunkPrefixLayer_v10` NBT schema.
+-   Added the following methods:
+    -   `xxh64`
+-   Added the following properties to the `experiments` property of the `LevelDat` NBT schema:
+    -   `furnace_recipe_book`
+    -   `y_2026_drop_2`
+    -   `y_2026_drop_3`
+    -   `y_2026_drop_4`
+    -   `compact_block_storage`
+
+## Changes
+
+-   Updated the descriptions of several experimental toggles in the `LevelDat` NBT schema.
+-   Replaced the empty values for indices `3` and `4` of the `generatorTypes` constant with `nether` and `the_end` respectively.
+-   Added documentation for each of the values in the `generatorTypes` constant to its JSDoc.
+
+## Fixes
+
+-   Fixed a bug where the parsers for the following content types could put unnecessary `name` properties into certain compounds in the parsed data:
+    -   `SubChunkPrefix`
+    -   `LegacyTerrain`
+-   Fixed a few places where it said "waterlog" instead of "snowlog".
+-   Fixed a few incorrectly displayed values in certain error messages in the following content types:
+    -   `LANPlayerDat`
+    -   `EntitiesDat`
+
 # v1.30.0
 
 ## Additions
